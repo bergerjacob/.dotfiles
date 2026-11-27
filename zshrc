@@ -9,15 +9,22 @@ export NVM_DIR="$HOME/.nvm"
 [[ -o interactive ]] || return
 
 # Select the project's installed Node version on startup and directory changes.
+# New shells must not trust an inherited nvm state: nvm.sh keeps whatever
+# version it finds in PATH, so a tmux session created from a shell that ran
+# `nvm install`/`nvm use` would otherwise pin every new pane to that version
+# and hide commands installed only under the default version.
 if (( $+functions[nvm] )); then
     autoload -Uz add-zsh-hook
     use-project-node() {
         local nvmrc_path requested_version
         nvmrc_path="$(nvm_find_nvmrc)"
-        [[ -n "$nvmrc_path" ]] || return 0
-        requested_version="$(nvm version "$(<"$nvmrc_path")")"
-        if [[ "$(nvm current)" != "$requested_version" ]]; then
-            nvm use --silent
+        if [[ -n "$nvmrc_path" ]]; then
+            requested_version="$(nvm version "$(<"$nvmrc_path")")"
+            if [[ "$(nvm current)" != "$requested_version" ]]; then
+                nvm use --silent
+            fi
+        elif [[ "$(nvm current)" != "$(nvm version default)" ]]; then
+            nvm use --silent default
         fi
     }
     add-zsh-hook chpwd use-project-node
