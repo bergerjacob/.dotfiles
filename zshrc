@@ -26,6 +26,15 @@ if (( $+functions[nvm] )); then
         elif [[ "$(nvm current)" != "$(nvm version default)" ]]; then
             nvm use --silent default
         fi
+        # A project pin must hide node/npm, not globally installed commands:
+        # keep the default version's bin dir appended to PATH so tools that
+        # exist only under the default version (e.g. pi) stay reachable.
+        local default_version default_bin
+        default_version="$(nvm version default)"
+        if [[ "$default_version" != "none" && "$(nvm current)" != "$default_version" ]]; then
+            default_bin="$(nvm_version_path "$default_version")/bin"
+            [[ -d "$default_bin" && ":$PATH:" != *":$default_bin:"* ]] && export PATH="$PATH:$default_bin"
+        fi
     }
     add-zsh-hook chpwd use-project-node
     use-project-node
