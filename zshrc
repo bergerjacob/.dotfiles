@@ -8,6 +8,22 @@ export NVM_DIR="$HOME/.nvm"
 # If not running interactively, don't do anything
 [[ -o interactive ]] || return
 
+# Select the project's installed Node version on startup and directory changes.
+if (( $+functions[nvm] )); then
+    autoload -Uz add-zsh-hook
+    use-project-node() {
+        local nvmrc_path requested_version
+        nvmrc_path="$(nvm_find_nvmrc)"
+        [[ -n "$nvmrc_path" ]] || return 0
+        requested_version="$(nvm version "$(<"$nvmrc_path")")"
+        if [[ "$(nvm current)" != "$requested_version" ]]; then
+            nvm use --silent
+        fi
+    }
+    add-zsh-hook chpwd use-project-node
+    use-project-node
+fi
+
 # ─── History ───
 HISTSIZE=1000
 SAVEHIST=2000

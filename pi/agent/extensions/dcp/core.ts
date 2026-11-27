@@ -10,6 +10,7 @@ export interface ModelBudget { contextWindow?: number; maxTokens?: number; provi
 export const ENTRY = "dotfiles-dcp-v1";
 export const SUMMARY = "dotfiles-dcp-summary";
 export const REMINDER = "dotfiles-dcp-reminder";
+export const CONTINUE_TASK = "Continue the user's task in this session. Do not ask for a new session or substitute a handoff for the requested work.";
 /** pi-claude-bridge mirrors Pi's history into a Claude Code session and only re-syncs on a message-count
  *  change, so in-place rewrites of earlier messages (compression) never reach the model unless the bridge
  *  is told the history was rewritten. It exposes a process-wide hook set for exactly that; absent when
@@ -175,7 +176,7 @@ export function replay(branch: readonly BranchEntry[], state: SessionState, conf
 // Generated messages are replayed as user-role turns at the tail of the request. Keep them at the
 // tail (after the stable cacheable prefix) and make their text deterministic; the framing tells the
 // model they are automatic context, so it does not narrate them as an empty user message.
-const NOTICE = "Automatic DCP context, not from the user: do not acknowledge, mention or reply to it; continue the task in progress.";
+const NOTICE = "Automatic DCP housekeeping, not a user request or a context-limit error: do not acknowledge, mention or reply to it.";
 function custom(customType: string, text: string): Message {
 	return { role: "custom", customType, content: text, display: false, timestamp: 0 } as unknown as Message;
 }
@@ -228,12 +229,11 @@ export function nudge(messages: Message[], config: DcpConfig, state: SessionStat
 	const count = state.nudgeFetchCount;
 	const tokens = messages.reduce((n, m) => n + estimateMessage(m), 0);
 	const floor = resolveModelLimit(config.compress.minContextLimit, config.compress.modelMinLimits, model, model.contextWindow);
-	const ceiling = resolveModelLimit(config.compress.maxContextLimit, config.compress.modelMaxLimits, model, model.contextWindow);
 	const spaced = count - state.lastSoftNudgeTurn >= Math.max(1, config.compress.nudgeEveryTurns);
 	const iterations = config.compress.iterationNudgeThreshold;
 	const iteration = iterations > 0 && count - state.lastIterationNudgeAt >= iterations;
 	const throttle = count % Math.max(1, config.compress.nudgeFrequency) === 0 && spaced;
 	if (!iteration && !(tokens >= floor && throttle)) return messages;
 	state.lastIterationNudgeAt = count; state.lastSoftNudgeTurn = count;
-	return [...messages, custom(REMINDER, `[${NOTICE}]\n[DCP request-local reminder${tokens >= ceiling ? "; context pressure high" : ""}] Compress a closed eligible work-stream with a factual summary if useful. ${endpointHint(policy)} Ranges skip pinned/protected calls automatically; never retry the same refused IDs until eligibility changes. These are soft pruning thresholds and approximate counts, not a stop signal. After useful compression, continue the task; no eligible results does not mean context is full. User instructions, prose, arguments and pinned outputs still grow; this is not an unlimited-context guarantee.`)];
+	return [...messages, custom(REMINDER, `[${NOTICE}]\n[DCP request-local reminder] Compress a closed eligible work-stream with a factual summary if useful, then resume the next task step. ${endpointHint(policy)} Never retry the same refused IDs until eligibility changes. Approximate pruning thresholds are not a stop signal or evidence of exhausted context. ${CONTINUE_TASK}`)];
 }

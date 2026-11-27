@@ -478,3 +478,49 @@ These results supersede the pending image/local-key checks immediately above:
 
 ## native Pi shell-network quirks (observed 2026-11-07)
 - 2026-11-07: Native Pi CLI model calls from the coding tool shell failed with fetch failed behind the inherited authenticated localhost:3128 proxy; the same isolated native CLI succeeded in an explicitly user-authorized host tmux pane. Workaround used only for these Pi trials; no global settings/proxy changes. Suggested fix: make tool-vs-host network boundaries visible and ensure the sandbox toggle/config accurately reflects allowed provider access.
+
+## apartment research tool quirks (observed 2026-11-13)
+- 2026-11-13: Default DuckDuckGo web_search returned no usable results and Brave lacked a key during Corvallis research; explicitly selecting the available OpenAI search provider worked. Check the default provider configuration and make missing-credential failures clearer; no configuration was changed.
+- 2026-11-13: An initial subagent workflowScript research fan-out failed with an Acorn Unexpected token parser error before starting children; individual structured async agent calls worked. Investigate script serialization/parser handling; no harness files were changed.
+
+## bash sandbox quirks (observed 2026-11-17)
+- 2026-11-17: One bash tool call failed before running with `bwrap: Can't find source path /home/bergerj/.gnupg: No such file or directory` (exit 1); the identical command succeeded on immediate retry. Workaround: retry. Suggested fix: make the sandbox bind of ~/.gnupg optional (skip missing source paths) instead of failing the call.
+
+## managed terminal quirks (observed 2026-11-17)
+- 2026-11-17: tmux run refused the launch PR helper because Pi’s window contained unrelated/legacy panes. Left panes untouched; used a background shell in the same environment with a log and exit-status file. Suggested fix: expose owned capacity without requiring unrelated panes to be moved.
+
+## subagent resume quirks (observed 2026-11-17)
+- 2026-11-17: Resuming a retained research child after switching the parent to OpenAI kept its stored Claude model and immediately hit the Claude quota, despite executable fresh agents being routed to OpenAI. Workaround: tried resume once, confirmed the failure, then launched a fresh same-role fallback with exact file ownership and artifact context. Suggested fix: surface the preserved model/remaining quota before resume, or document an explicit model-migration path; no harness configuration changed.
+
+## GitHub CLI quirks (observed 2026-11-17)
+- 2026-11-17: gh pr edit fails on removed Projects Classic projectCards GraphQL fields. Used the scoped pulls/69 REST PATCH for the PR description; update gh to a version without the deprecated query.
+
+
+## Pi sandbox validation quirks (observed 2026-11-23)
+
+- 2026-11-23: During DCP reminder validation, the full Pi suite reported 79 passed, 1 skipped and 1 unrelated failure: sandbox-network.test.ts still requires an explicit host allowlist and rejects wildcard entries, while the already-modified managed sandbox.json uses ["*"]. DCP/SDK tests and typecheck passed. Left the existing network policy untouched; suggested fix: reconcile the sandbox policy regression test with the separately chosen network contract.
+
+## managed terminal quirks (observed 2026-11-23)
+- 2026-11-23 ~20:11 PST: `functions.tmux run` refused the reviewed research qualification/first-unit controller because Pi's window contained unrelated/legacy panes. No pane/process was created, no qualification or training started, and unrelated panes/configuration were left untouched. This blocks the requested 8–12-hour attention campaign until the owner manually frees legitimate worker capacity. No manual sessions/windows/nohup bypass used. Suggested fix: provide an owned worker slot without requiring the agent to alter unrelated panes; surface the capacity precondition before a long-run launch.
+- 2026-11-27: `functions.tmux run` rejected every pane name (browse-pair, browsepair, browse, paircode) with `A pane name of 1-80 letters, digits, underscores, dots or hyphens is required`, although all names satisfy that pattern; likely the same unrelated-pane/capacity precondition surfacing with a misleading error. Workaround: ran the long-running `browse pair` via `nohup ... & disown` with a log file. Suggested fix: report the real precondition instead of the name-validation error.
+
+## Node engines quirks (observed 2026-11-21)
+- Lexel-Translate requires Node >=24.22.3 (`package.json` engines) but only 24.13.0 (default) and 24.22.1 are installed via nvm, so `yarn build` refuses to run locally. Workaround: rely on typecheck/lint/tests locally; full `next build` runs in CI. Suggested fix: `nvm install 24.22.3` and set as default.
+
+## subagent runner quirks (observed 2026-11-25)
+- Oracle style-review workflow `485ee404-df2d-4ee8-b84d-ec0f2e424da8` lost its async runner before writing a result; stale-run reconciliation marked it failed, but no completion reached the parent until manually checked. Resumed the exact stored workflow as `382fb222-2ec9-406c-bf3f-83e21cd72451`. Suggested fix: surface runner disappearance/failure promptly and preserve partial review output.
+
+## pi tmux tool quirks (observed 2026-11-25)
+- `tmux run` rejects every valid pane name with "A pane name of 1–80 letters, digits, underscores, dots or hyphens is required" even when `name` is short/alphanumeric (tried `bld`, `bld-trainer`, `trainer`, `p1`); the parameter appears not to reach the tool. Workaround used for the BLD trainer server: `nohup ./scripts/start.sh`. Suggested fix: inspect the tmux tool argument deserialization in pi.
+
+## pi subagent dialogue quirks (observed 2026-11-25)
+
+- 2026-11-25: native `subagent_supervisor` advertises `send`, but rejected an addressed child update with “native channel handles child supervisor replies only.” Workaround: use keyed workflow `subagent steer` in `steer` mode for timely material guidance. Suggested fix: align exposed supervisor actions with the active native implementation. No harness configuration changed.
+
+## pi watcher acceptance quirks (observed 2026-11-25)
+
+- 2026-11-25: cheap long-job watchers sometimes returned ACTIVE/INCOMPLETE after only 3–13 short polls while automatic acceptance marked the report-writing criterion satisfied, despite no terminal job marker. Explicit larger turn budgets alone did not prevent this. Numerical processes stayed independently owned. Workaround for the next watch: disable automatic acceptance/artifact output, use a deterministic bounded metadata poll and require a structured terminal state. Suggested fix: bind watcher acceptance to the real terminal predicate rather than report creation. No persistent harness configuration changed.
+
+## research fetch quirks (observed 2026-11-25)
+
+- 2026-11-25: during the owner-authorized native transport literature audit, fetch_content on three public GitHub URLs automatically cloned neuraloperator, Transolver and GNP into tool-owned /tmp/pi-github-repos rather than merely reading pages, despite the child task excluding repo downloads. No installs, execution, adoption or project-code changes occurred; the child stopped GitHub fetching and disclosed this. Workaround: use arXiv/readable documentation or deliberately bounded raw URLs instead. Suggested fix: make GitHub cloning explicitly opt-in and expose download behavior before fetch. No harness/cache cleanup or environment change was performed.

@@ -122,6 +122,23 @@ const MODES: Record<string, Mode> = {
       vision: null,
     },
   },
+  // Everything on the OpenCode Go subscription (one API key, dollar-based
+  // limits), leaning on GLM-5.3: it has the strongest agentic-coding results on
+  // Go, so it carries both heavy slots — standard at high and oracle at max
+  // (the oracle deliberately stays on GLM rather than pricier Kimi K3).
+  // DeepSeek V4.1 Flash keeps only the mechanical fast slot at low (~26k req/5h
+  // at Flash pricing). GLM-5.3 is text-only, so the vision slot uses GLM-5.3
+  // Flash, which does accept images.
+  opencode: {
+    description: "OpenCode Go, GLM-5.3 leaning — GLM-5.3 primary+standard+oracle, DeepSeek Flash fast",
+    primary: { model: "opencode-go/glm-5.3", thinking: "high" },
+    agents: {
+      fast: { model: "opencode-go/deepseek-v4.1-flash", thinking: "low" },
+      standard: { model: "opencode-go/glm-5.3", thinking: "high" },
+      oracle: { model: "opencode-go/glm-5.3", thinking: "max" },
+      vision: { model: "opencode-go/glm-5.3-flash", thinking: "low" },
+    },
+  },
   // Claude Pro/Max plan quota through Claude Code itself: the pi-claude-bridge
   // extension runs the authenticated `claude` CLI via the Claude Agent SDK, so
   // requests bill against the subscription, never Anthropic API/extra usage.
@@ -150,34 +167,23 @@ const MODES: Record<string, Mode> = {
       vision: null, // Opus 5.5 sees images natively; no vision sidecar wanted
     },
   },
-  // Mixed combo: DeepSeek V4.1 Flash (OpenCode Go) carries the cheap volume
-  // work — primary at high thinking and the mechanical fast slot at low —
-  // while the two heavier slots (standard, oracle) run on Claude plan quota
-  // through claude-bridge, matching the `claude` preset's picks. Vision is
-  // disabled because v4.1-flash sees images natively.
-  "ds-claude-combo": {
-    description: "DeepSeek V4.1 Flash primary+fast (OpenCode Go), Claude plan quota for standard+oracle",
-    primary: { model: "opencode-go/deepseek-v4.1-flash", thinking: "high" },
+  // Mixed combo: OpenCode Go carries the bulk on GLM-5.3 — primary (high)
+  // and standard tier (high) — with DeepSeek V4.1 Flash as the cheap
+  // mechanical fast slot (low), while the oracle runs on the OpenAI Codex
+  // subscription: GPT-6.2 Sol at max effort (GitHub's early testing found it
+  // surfacing ~2x more real code-review issues than GPT-6.1 Sol at retained
+  // accuracy; Astra stays the frontier but burns plan quota much faster).
+  // GLM-5.3 is text-only and the Go sidecar (glm-5.3-flash) would leave the
+  // preset split across three subscriptions anyway, so the vision slot uses
+  // GPT-6 Luna on Codex (cheap, image-capable).
+  "opencode-gpt-combo": {
+    description: "OpenCode Go GLM primary+standard, DS Flash fast; Codex GPT-6.2 Sol oracle, GPT-6 Luna vision",
+    primary: { model: "opencode-go/glm-5.3", thinking: "high" },
     agents: {
       fast: { model: "opencode-go/deepseek-v4.1-flash", thinking: "low" },
-      standard: { model: "claude-bridge/claude-sonnet-5-5", thinking: "high" },
-      oracle: { model: "claude-bridge/claude-opus-5-5", thinking: "high" },
-      vision: null,
-    },
-  },
-  // Mixed combo: DeepSeek V4.1 Flash (OpenCode Go) carries the cheap volume
-  // work — primary at high thinking and the mechanical fast slot at low —
-  // while the two heavier slots (standard, oracle) run on the OpenAI Codex
-  // subscription, matching the `openai` preset's picks. Vision is disabled
-  // because v4.1-flash sees images natively.
-  "ds-gpt-combo": {
-    description: "DeepSeek V4.1 Flash primary+fast (OpenCode Go), OpenAI Codex for standard+oracle",
-    primary: { model: "opencode-go/deepseek-v4.1-flash", thinking: "high" },
-    agents: {
-      fast: { model: "opencode-go/deepseek-v4.1-flash", thinking: "low" },
-      standard: { model: "openai-codex/gpt-6.1-sol", thinking: "medium" },
-      oracle: { model: "openai-codex/gpt-6-astra", thinking: "high" },
-      vision: null,
+      standard: { model: "opencode-go/glm-5.3", thinking: "high" },
+      oracle: { model: "openai-codex/gpt-6.2-sol", thinking: "max" },
+      vision: { model: "openai-codex/gpt-6-luna", thinking: "low" },
     },
   },
 };
@@ -955,7 +961,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.registerCommand("mode", {
     description:
-      "Model preset for primary + subagents: /mode <openai|openrouter|claude|claude-xl|ds-claude-combo|ds-gpt-combo|custom>, /mode off (reset to default), or /mode for a picker (custom opens the table editor)",
+      "Model preset for primary + subagents: /mode <openai|openrouter|opencode|claude|claude-xl|opencode-gpt-combo|custom>, /mode off (reset to default), or /mode for a picker (custom opens the table editor)",
     getArgumentCompletions: (prefix: string): AutocompleteItem[] | null => {
       const items: AutocompleteItem[] = [
         ...Object.entries(MODES).map(([name, mode]) => ({

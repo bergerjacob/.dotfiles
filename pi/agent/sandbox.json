@@ -5,16 +5,7 @@
     "allowLocalBinding": true,
     "allowAllUnixSockets": true,
     "allowUnauthenticatedSocksProxy": true,
-    "allowedDomains": [
-      "api.z.ai",
-      "openrouter.ai",
-      "generativelanguage.googleapis.com",
-      "api.elevenlabs.io",
-      "github.com",
-      "*.github.com",
-      "example.com",
-      "deb.debian.org"
-    ],
+    "allowedDomains": ["*"],
     "deniedDomains": []
   },
   "filesystem": {

@@ -9,7 +9,11 @@ package files are patched.
 
 - `/mode` selects the primary and tier models. Last-used mode is local state;
   the clean-install default is OpenAI Codex rather than the previously depleted
-  Z.ai account. `/mode openrouter` selects DeepSeek V4.1 Flash on OpenRouter.
+  Z.ai account. `/mode openrouter` selects DeepSeek V4.1 Flash on OpenRouter;
+  `/mode opencode` keeps one OpenCode Go subscription with GLM-5.3 as primary,
+  standard and oracle (high/high/max), DeepSeek V4.1 Flash only for fast;
+  `/mode opencode-gpt-combo` runs GLM-5.3 primary+standard and DS Flash fast
+  on Go, with GPT-6.2 Sol oracle and GPT-6 Luna vision on Codex.
 - Workflow launch objects are routed at runtime, including computed agents,
   helpers, aliases and spreads. Explicit child or top-level models win. Disabled
   agents are labelled non-executable in discovery and rejected on launch; unknown
@@ -111,7 +115,7 @@ References: [Node proxy configuration](https://nodejs.org/en/learn/http/enterpri
 **Pi-DCP is the default context-management mechanism.** Automatic deduplication
 and errored-input purging remain enabled; the agent proactively compresses closed,
 eligible older work-streams, without requiring manual commands. Nudges
-start at 50% context (throttled to every 3rd request, plus a sparse safety-net reminder every 20 requests in long loops) and are flagged high-pressure at 75%; these are reminders, not caps.
+start at 50% context (throttled to every 3rd request, plus a sparse safety-net reminder every 20 requests in long loops). They use neutral housekeeping wording, not high-pressure alarms or caps; legacy maxContextLimit/modelMaxLimits settings are retained for compatibility but no longer change reminders.
 Use `/dcp context` to inspect savings, not `/compact` to drive routine pruning.
 
 Native automatic full-session compaction is **disabled** (`compaction.enabled:
@@ -157,7 +161,9 @@ compressed and the rest are reported as left intact; explicit ID lists stay
 strictly atomic. No eligible output means no autonomous reminder, even above the
 soft pressure ceiling; manual/denied/zero-savings compression is also silent.
 A missing pruning opportunity is not evidence of context exhaustion. Reminders
-explicitly say to continue the task after useful pruning, not stop or hand off.
+explicitly say to continue the task in the same session after useful pruning,
+not stop or hand off. Tool descriptions, success/refusal results and command
+diagnostics reinforce this; none authorizes an automatic fresh-session request.
 Subagent children keep passive pruning and the tool but get no iteration-count nudges.
 `/dcp sweep [n]` deliberately loses output facts, only touches eligible results,
 and can be undone with `/dcp decompress ID`.
@@ -191,11 +197,14 @@ the in-place summary.
 
 Do not turn off protection or repeatedly retry a protected span. Original user
 instructions, assistant prose, successful arguments, pinned mutation/skill outputs
-and older summaries still grow without bound. Request a fresh session only on an
-actual context-limit failure or verified insufficient headroom for the next
-bounded step after useful pruning, not solely a DCP estimate, soft threshold,
-compression count or refusal. Otherwise continue in bounded steps with small
-outputs; another user boundary and native compaction are not substitutes.
+and older summaries still grow without bound. Manage context internally and
+continue in the same session; do not ask for a new session or substitute a
+context-recovery handoff unless the user explicitly requests one. Estimates,
+soft thresholds, compression counts, refusals, high footer percentages and old
+assistant claims do not establish a hard limit. If a provider actually returns
+a context-limit error, attempt useful eligible pruning; if still blocked, report
+the concrete error and attempted recovery rather than inventing headroom or
+asking for a restart. Another user boundary and native compaction are not substitutes.
 DCP does not promise unlimited 12-hour loops or lossless
 model-generated summaries. No provider-network calls are used by its tests.
 

@@ -50,6 +50,13 @@ entire directory, including license; no external source symlinks are required.
   a branch-replayed pending-response status after rewrites. Invalid/zero prompt
   usage does not clear pending state. Opt-in trace includes raw/projected
   estimates and provider context separately.
+- Follow-up: remove residual fresh-session permission from managed instructions,
+  skill and command diagnostics. Neutral reminders no longer label approximate
+  counts as high pressure or repeat unbounded-growth warnings; legacy maximum
+  threshold fields remain compatibility-only. Descriptions, success/refusal
+  results and reminders explicitly resume same-session work, not a handoff.
+  Actual provider errors still warrant bounded pruning and an honest blocker
+  report, not invented exhaustion or a new-session request.
 - A real SDK fixture drives tools, outgoing transformation, session persistence
   and the stock footer with a scripted in-process provider. It checks shrinkage,
   summary visibility, canonical originals, decompress/recompress and error/zero
@@ -83,10 +90,12 @@ reasoning. It is not calibrated against stale previous-response usage.
 Only tool outputs and old errored non-pinned arguments are pruned. Successful
 arguments, prose, original instructions, mutation/skill results and summaries
 can grow without bound in a 12-hour single request. Native compaction stays OFF.
-Only an actual context-limit failure or verified insufficient headroom for the
-next bounded step after useful pruning warrants a fresh-session handoff; a soft
-threshold, compression count or lack of eligible results alone does not. Continue
-bounded work otherwise. A new user turn alone does not reset the rolling budget.
+Continue bounded work in the same session; do not request a new session or
+replace the task with a context-recovery handoff unless the user asks. An actual
+provider context-limit error warrants useful eligible pruning and, if recovery
+fails, a concrete blocker report, not a speculative exhaustion claim. Approximate
+thresholds, compression counts, missing eligible results and previous assistant
+claims do not prove a hard limit. A new user turn alone does not reset the rolling budget.
 Summary correctness still requires model judgment. No claim of unlimited operation or lossless summaries.
 
 Commands: `/dcp context` (also default/help), `/dcp stats`, `/dcp manual on|off`,

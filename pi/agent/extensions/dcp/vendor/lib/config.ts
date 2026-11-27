@@ -59,7 +59,7 @@ export interface DcpConfig {
 		mode: "range" | "message";
 		/** Soft floor of context tokens before the LLM is nudged to compress. number or "X%" of context window. */
 		minContextLimit: number | string;
-		/** Soft ceiling — at/above this we push stronger nudges. number or "X%" of context window. */
+		/** Legacy soft ceiling retained for config compatibility; rolling reminders no longer escalate on it. */
 		maxContextLimit: number | string;
 		/**
 		 * Per-model override map for `minContextLimit`. Key is `"<provider>/<id>"`
@@ -67,7 +67,7 @@ export interface DcpConfig {
 		 * number-or-"X%" grammar as the global setting. Wins over the global.
 		 */
 		modelMinLimits?: Record<string, number | string>;
-		/** Per-model override for `maxContextLimit`. Wins over the global. */
+		/** Legacy per-model maxContextLimit overrides retained for config compatibility. */
 		modelMaxLimits?: Record<string, number | string>;
 		/** Permission for the `compress` tool. "deny" means do not register it at all. */
 		permission: Permission;

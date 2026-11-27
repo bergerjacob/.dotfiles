@@ -4,7 +4,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { Type } from "typebox";
 import { loadConfig } from "./vendor/lib/config.ts";
 import { createSessionState, type CompressionRecord } from "./vendor/lib/state.ts";
-import { ENTRY, REMINDER, type Message, rollingPolicy, actionablePolicy, resolveTargetsDetailed, notifyHistoryRewritten, replay, project, nudge, endpointHint, estimateMessage, contextUsagePending } from "./core.ts";
+import { ENTRY, REMINDER, CONTINUE_TASK, type Message, rollingPolicy, actionablePolicy, resolveTargetsDetailed, notifyHistoryRewritten, replay, project, nudge, endpointHint, estimateMessage, contextUsagePending } from "./core.ts";
 
 export default function dcp(pi: ExtensionAPI): void {
 	const loaded = loadConfig(process.cwd());
@@ -48,10 +48,10 @@ export default function dcp(pi: ExtensionAPI): void {
 		pi.appendEntry(ENTRY, { record });
 		state.compressions.set(record.id, record);
 		if (ctx) rewritten(ctx, "compress");
-		return { content: [{ type: "text" as const, text: `Compression #${record.id} stored over ${ids.length} results${skipped ? ` (${skipped} pinned/protected/already-compressed results in the range were left intact)` : ""}. Summary will appear once on the first compressed result of the next request. /dcp decompress ${record.id} restores originals.` }], details: { record, compressionId: record.id, resolvedToolCallIds: ids } };
+		return { content: [{ type: "text" as const, text: `Compression #${record.id} stored over ${ids.length} results${skipped ? ` (${skipped} pinned/protected/already-compressed results in the range were left intact)` : ""}. Summary will appear once on the first compressed result of the next request. /dcp decompress ${record.id} restores originals. ${CONTINUE_TASK}` }], details: { record, compressionId: record.id, resolvedToolCallIds: ids } };
 	};
 	const fields = { topic: Type.String({ minLength: 3, maxLength: 120 }), summary: Type.String({ minLength: 30, description: "Factual technical summary: paths, findings, decisions, unresolved work. Preserve original instructions." }) };
-	const description = "Compress OLD tool results from a closed work-stream. Use eligible endpoint IDs in DCP reminders. Latest rolling token suffix, incomplete/parallel batches and mutation/skill tools are protected: a range may span them, and they are skipped while the eligible results inside it are compressed. Unknown endpoints or a range with nothing eligible are refused; do not retry unchanged until eligibility changes. Original user instructions are never removed. No eligible results is not evidence of context exhaustion: continue the task without compression.";
+	const description = "Compress OLD tool results from a closed work-stream. Use eligible endpoint IDs in DCP reminders. Latest rolling token suffix, incomplete/parallel batches and mutation/skill tools are protected: a range may span them, and they are skipped while the eligible results inside it are compressed. Unknown endpoints or a range with nothing eligible are refused; do not retry unchanged until eligibility changes. Original user instructions are never removed. No eligible results is not evidence of context exhaustion: continue the task without compression. " + CONTINUE_TASK;
 	if (config.compress.permission !== "deny") {
 		const execute = async (params: { toolCallIds?: string[]; startToolCallId?: string; endToolCallId?: string; topic: string; summary: string }, ctx: ExtensionContext) => {
 			restore(ctx);
@@ -62,7 +62,7 @@ export default function dcp(pi: ExtensionAPI): void {
 				if (config.compress.permission === "ask" && (!ctx.hasUI || !await ctx.ui.confirm("DCP compression", `Compress ${ids.length} old results?`))) throw new Error("Compression not approved.");
 				return store(ids, params.topic, params.summary, skipped, ctx);
 			} catch (error) {
-				return { content: [{ type: "text" as const, text: `compress refused: ${String(error)}` }], details: { refused: true, reason: String(error) } };
+				return { content: [{ type: "text" as const, text: `compress refused: ${String(error)}\n${CONTINUE_TASK}` }], details: { refused: true, reason: String(error) } };
 			}
 		};
 		if (config.compress.mode === "message") pi.registerTool({ name: "compress", label: "Compress", description, executionMode: "sequential", parameters: Type.Object({ toolCallIds: Type.Array(Type.String(), { minItems: 1 }), ...fields }), execute: async (_id, params, _signal, _update, ctx) => execute(params, ctx) });
@@ -91,7 +91,7 @@ export default function dcp(pi: ExtensionAPI): void {
 				if (!ids.length) return notify(endpointHint(protection));
 				store(ids, "manual sweep", "Manual sweep: original outputs removed without a factual summary. Decompress to recover them.", 0, ctx); return notify(`Swept ${ids.length} eligible results.`);
 			}
-			notify(`${endpointHint(protection)}\nSession stats: ${JSON.stringify(state.stats)}\nRecords: ${[...state.compressions.values()].map(r => `#${r.id} ${r.suspended ? "suspended" : "active"}: ${r.topic}`).join("; ")}\nFooter context % uses the last valid provider response plus trailing-message estimates; a rewrite is reflected in measured usage after the next response. DCP byte estimates can include opaque reasoning signatures and are not provider token counts.\nNative compaction remains disabled; pinned/prose/arguments growth can require a fresh session.`);
+			notify(`${endpointHint(protection)}\nSession stats: ${JSON.stringify(state.stats)}\nRecords: ${[...state.compressions.values()].map(r => `#${r.id} ${r.suspended ? "suspended" : "active"}: ${r.topic}`).join("; ")}\nFooter context % uses the last valid provider response plus trailing-message estimates; a rewrite is reflected in measured usage after the next response. DCP byte estimates can include opaque reasoning signatures and are not provider token counts.\nNative compaction remains disabled. These diagnostics are not a context-limit error. ${CONTINUE_TASK}`);
 		},
 	});
 }

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { jiti, requirePi } from "./helpers.ts";
 import { DEFAULT_CONFIG } from "../agent/extensions/dcp/vendor/lib/config.ts";
 import { createSessionState } from "../agent/extensions/dcp/vendor/lib/state.ts";
-import { rollingPolicy, actionablePolicy, resolveTargets, resolveTargetsDetailed, notifyHistoryRewritten, BRIDGE_REBUILD_HOOKS, project, replay, nudge, MIN_NUDGE_SAVINGS, estimateMessage, contextUsagePending, SUMMARY, REMINDER, ENTRY, type Message } from "../agent/extensions/dcp/core.ts";
+import { rollingPolicy, actionablePolicy, resolveTargets, resolveTargetsDetailed, notifyHistoryRewritten, BRIDGE_REBUILD_HOOKS, project, replay, nudge, MIN_NUDGE_SAVINGS, estimateMessage, contextUsagePending, SUMMARY, REMINDER, ENTRY, CONTINUE_TASK, type Message } from "../agent/extensions/dcp/core.ts";
 const config = () => { const c = structuredClone(DEFAULT_CONFIG); c.strategies.deduplication.enabled = false; return c; };
 const call = (id: string, name = "read", size = 3): Message => ({ role: "assistant", timestamp: 0, content: [{ type: "toolCall", id, name, arguments: { path: id, body: "x".repeat(size) } }] });
 const result = (id: string, size = 3000, name = "read"): Message => ({ role: "toolResult", timestamp: 0, toolCallId: id, toolName: name, isError: false, content: [{ type: "text", text: "x".repeat(size) }] });
@@ -137,11 +137,21 @@ test("integration smoke registers exactly one compress and request hook, no mode
  const hooks = new Map<string, any>(); const tools: any[] = []; const entries: any[] = []; let command: any;
  factory({ on: (name: string, fn: any) => hooks.set(name, fn), registerTool: (tool: any) => tools.push(tool), registerCommand: (_name: string, value: any) => command = value, appendEntry: (customType: string, data: unknown) => entries.push({ type: "custom", customType, data }) });
  assert.equal(tools.filter(t => t.name === "compress").length, 1); assert.ok(hooks.has("context")); assert.ok(!hooks.has("before_agent_start"));
- const m = loop(); const ctx: any = { sessionManager: { getSessionId: () => "smoke-session", getBranch: () => [...branch(m), ...entries], buildSessionProjection: () => ({ messages: m }) }, model: { contextWindow: 1000000 }, getSystemPrompt: () => "instructions", hasUI: false, ui: { notify() {} } };
+ const notices: string[] = [];
+ const m = loop(); const ctx: any = { sessionManager: { getSessionId: () => "smoke-session", getBranch: () => [...branch(m), ...entries], buildSessionProjection: () => ({ messages: m }) }, model: { contextWindow: 1000000 }, getSystemPrompt: () => "instructions", hasUI: false, ui: { notify(text: string) { notices.push(text); } } };
  await hooks.get("session_start")({}, ctx); const out = await hooks.get("context")({ messages: m }, ctx); assert.ok(out.messages.length >= m.length);
  const t = tools[0]; const args = t.parameters.properties.toolCallIds ? { toolCallIds: ["id0", "id1"] } : { startToolCallId: "id0", endToolCallId: "id1" };
  const stored = await t.execute("compress0", { ...args, topic: rec.topic, summary: rec.summary }, undefined, undefined, ctx);
  assert.equal(stored.details.record.summary, rec.summary); assert.ok(entries.length); // durable before agent_end
+ assert.ok(t.description.includes(CONTINUE_TASK));
+ assert.ok(stored.content[0].text.includes(CONTINUE_TASK));
+ const refused = await t.execute("refused", { startToolCallId: "missing", endToolCallId: "missing", toolCallIds: ["missing"], topic: rec.topic, summary: rec.summary }, undefined, undefined, ctx);
+ assert.equal(refused.details.refused, true); assert.ok(refused.content[0].text.includes(CONTINUE_TASK));
+ for (const name of ["context", "stats"]) {
+  await command.handler(name, ctx);
+  assert.ok(notices.at(-1)!.includes(CONTINUE_TASK));
+  assert.doesNotMatch(notices.at(-1)!, /can require a fresh session|insufficient headroom/);
+ }
  const seen: unknown[][] = []; (globalThis as any)[BRIDGE_REBUILD_HOOKS] = new Set([(s: string, e: string) => seen.push([s, e])]);
  try { await command.handler("decompress 1", ctx); assert.equal(entries.at(-1).data.suspended, true); assert.deepEqual(seen, [["smoke-session", "dcp:decompress"]]); } finally { delete (globalThis as any)[BRIDGE_REBUILD_HOOKS]; }
  // A context without session identity still compresses.
@@ -204,10 +214,30 @@ test("manual, denied and zero-savings compression remain silent even above the s
  c.compress.permission = "allow"; assert.equal(nudge(m, c, s, { ...p, savings: 0 }, {}), m);
  c.compress.nudgeFrequency = 1;
  const text = String(nudge(m, c, s, p, {}).at(-1)?.content);
- assert.match(text, /context pressure high/);
+ assert.match(text, /not a user request or a context-limit error/);
  assert.match(text, /not a stop signal/);
- assert.match(text, /continue the task/);
- assert.doesNotMatch(text, /write a.*handoff|tell the user to continue in a fresh session/);
+ assert.ok(text.includes(CONTINUE_TASK));
+ assert.doesNotMatch(text, /context pressure high|unlimited.context|still grow|write a.*handoff|tell the user to continue in a fresh session/);
+});
+
+test("reminder wording does not escalate at legacy maximum thresholds", () => {
+ const c = config(), m = loop(), p = rollingPolicy(m, c);
+ c.compress.minContextLimit = 1; c.compress.nudgeFrequency = 1;
+ const reminder = (ceiling: number) => {
+  c.compress.maxContextLimit = ceiling;
+  c.compress.modelMaxLimits = { "fixture/model": ceiling };
+  return nudge(m, c, createSessionState(), p, { provider: "fixture", id: "model" }).at(-1)?.content;
+ };
+ assert.equal(reminder(1), reminder(99999999));
+});
+
+test("managed context guidance forbids automatic session handoffs without a headroom escape clause", () => {
+ for (const file of ["../agent/AGENTS.md", "../agent/skills/pi-dcp/SKILL.md"]) {
+  const text = readFileSync(new URL(file, import.meta.url), "utf8");
+  assert.match(text, /[Dd]o not ask (?:the user to start |for )a new session/);
+  assert.match(text, /concrete error and attempted recovery/);
+  assert.doesNotMatch(text, /[Rr]equest a fresh session only|verified insufficient headroom/);
+ }
 });
 
 test("skill reads survive compression, deduplication and repeated projection verbatim", () => {
