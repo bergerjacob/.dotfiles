@@ -109,6 +109,21 @@ const MODES: Record<string, Mode> = {
       vision: null, // gpt-6.1 sees images natively; no vision sidecar wanted
     },
   },
+  // Same shape as "openai" but on the newest 6.2 generation: GPT-6.2 Sol
+  // (500k context) carries the primary at high and the standard slot at
+  // medium; GPT-6.2 Astra, the 6.2 frontier, keeps the oracle. GPT-6 Luna
+  // stays the cheap mechanical fast slot — there is no 6.2 Luna. GPT-6.2
+  // sees images natively, so no vision sidecar is wanted.
+  "openai6.2": {
+    description: "All OpenAI GPT-6.2 via Codex subscription — Sol primary+standard, Astra oracle, Luna fast",
+    primary: { model: "openai-codex/gpt-6.2-sol", thinking: "high" },
+    agents: {
+      fast: { model: "openai-codex/gpt-6-luna", thinking: "low" },
+      standard: { model: "openai-codex/gpt-6.2-sol", thinking: "medium" },
+      oracle: { model: "openai-codex/gpt-6.2-astra", thinking: "high" },
+      vision: null, // GPT-6.2 sees images natively; no vision sidecar wanted
+    },
+  },
   // Everything on OpenRouter's DeepSeek V4.1 Flash; thinking level is the
   // only difference between the slots. It sees images natively, so no vision
   // sidecar is wanted.

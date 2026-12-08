@@ -16,6 +16,8 @@
     "keepRecentTokens": 20000,
     "modelOverrides": {
       "openai-codex/gpt-6.1-sol": { "reserveTokens": 125000 },
+      "openai-codex/gpt-6.2-sol": { "reserveTokens": 125000 },
+      "openai-codex/gpt-6.2-astra": { "reserveTokens": 68000 },
       "openai-codex/gpt-6-luna": { "reserveTokens": 68000 },
       "openai-codex/gpt-6-astra": { "reserveTokens": 68000 },
       "zai/glm-5.3": { "reserveTokens": 250000 },
