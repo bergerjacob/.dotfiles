@@ -528,3 +528,9 @@ These results supersede the pending image/local-key checks immediately above:
 
 ## tmux pane name quirks (observed 2026-02-27)
 - `tmux run` rejects any `name`/`pane` value with error "A pane name of 1–80 letters, digits, underscores, dots or hyphens is required", even for valid names like `bld` or `bld-trainer`; `tmux list` works. Workaround: start long-running processes with `nohup ... & disown` via bash. Suggested fix: inspect the tmux extension's pane-name argument handling.
+
+## browser QA quirks (observed 2026-11-20)
+
+- 2026-11-20: `dotfiles-browser qa-lean-chain open about:blank` failed because `agent-browser` is not on PATH. Used the project’s existing Playwright installation and matching cached Chromium to render/verify the Lean slide instead. Suggested fix: restore the agent-browser executable used by the wrapper.
+
+- The existing Playwright recorder also needs `PLAYWRIGHT_BROWSERS_PATH="$PWD/browsers"` from `pw-tools`: its default cache lacks `ffmpeg-1013`, while the project already provides that revision as a system-ffmpeg link. No browser download or machine changes were needed.
