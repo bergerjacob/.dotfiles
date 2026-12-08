@@ -524,3 +524,7 @@ These results supersede the pending image/local-key checks immediately above:
 ## research fetch quirks (observed 2026-11-25)
 
 - 2026-11-25: during the owner-authorized native transport literature audit, fetch_content on three public GitHub URLs automatically cloned neuraloperator, Transolver and GNP into tool-owned /tmp/pi-github-repos rather than merely reading pages, despite the child task excluding repo downloads. No installs, execution, adoption or project-code changes occurred; the child stopped GitHub fetching and disclosed this. Workaround: use arXiv/readable documentation or deliberately bounded raw URLs instead. Suggested fix: make GitHub cloning explicitly opt-in and expose download behavior before fetch. No harness/cache cleanup or environment change was performed.
+- Fast-tier subagent model fails with OpenCode Go region error: "hosted outside Europe and the United States. Select Global at .../settings/privacy#regions" (observed 2026-11-28). Workaround: parent agent does monitoring/verification directly instead of delegating to fast tier; other tiers may work. Suggested fix: enable Global region for the org in the OpenCode console.
+
+## tmux pane name quirks (observed 2026-02-27)
+- `tmux run` rejects any `name`/`pane` value with error "A pane name of 1–80 letters, digits, underscores, dots or hyphens is required", even for valid names like `bld` or `bld-trainer`; `tmux list` works. Workaround: start long-running processes with `nohup ... & disown` via bash. Suggested fix: inspect the tmux extension's pane-name argument handling.
