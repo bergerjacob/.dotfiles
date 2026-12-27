@@ -3,6 +3,11 @@
 export interface RoutePick { model: string; thinking?: string }
 export interface RouteMode { primary: RoutePick; agents: Record<string, RoutePick | null> }
 
+export function canonicalAgentName(name: string, aliases: Record<string, string>): string {
+	const raw = name.trim().toLowerCase();
+	return Object.hasOwn(aliases, raw) ? aliases[raw] : raw;
+}
+
 export function routeWorkflow(script: string, mode: RouteMode, aliases: Record<string, string>, name: string, explicitModel?: unknown): string {
 	const bodyStart = "\n// pi-mode-body-start\n";
 	const bodyEnd = "\n// pi-mode-body-end\n}\n";
@@ -20,7 +25,7 @@ const __piModePicks = ${JSON.stringify(picks)};
 const __piModeAliases = ${JSON.stringify(aliases)};
 function __piModeRoute(params) {
   if (!params || typeof params !== "object" || params.resume) return params;
-  const raw = typeof params.agent === "string" ? params.agent.toLowerCase() : "main";
+  const raw = typeof params.agent === "string" ? params.agent.trim().toLowerCase() : "main";
   const canonical = Object.hasOwn(__piModeAliases, raw) ? __piModeAliases[raw] : raw;
   const pick = Object.hasOwn(__piModePicks, canonical) ? __piModePicks[canonical] : undefined;
   if (pick === null) throw new Error('agent "' + canonical + '" is disabled in mode ' + ${JSON.stringify(name)});
@@ -46,16 +51,31 @@ ${script}
 }
 
 export function filterAgentList(text: string, mode: RouteMode, aliases: Record<string, string>, name: string): string {
-	if (!text.includes("Executable agents:")) return text;
+	const lines = text.split("\n");
+	const start = lines.indexOf("Executable agents:") + 1;
+	if (start === 0) return text;
+	const isDisabled = (agent: string) => mode.agents[canonicalAgentName(agent, aliases)] === null;
+	let end = start;
+	const executable: string[] = [];
 	const disabled: string[] = [];
-	const lines = text.split("\n").filter((line) => {
+	for (; lines[end]?.startsWith("- "); end++) {
+		const line = lines[end];
 		const match = /^- ([\w.-]+) \(/.exec(line);
-		if (!match) return true;
-		const canonical = aliases[match[1].toLowerCase()] ?? match[1].toLowerCase();
-		if (mode.agents[canonical] !== null) return true;
-		disabled.push(line);
-		return false;
-	});
-	if (disabled.length) lines.push(`\nDisabled in mode ${name} (not executable):`, ...disabled);
-	return lines.join("\n");
+		(match && isDisabled(match[1]) ? disabled : executable).push(line);
+	}
+	if (!disabled.length) return text;
+	const rest = lines.slice(end);
+	const suggestions = rest.indexOf("Proactive skill subagent suggestions:");
+	if (suggestions >= 0) {
+		let stop = suggestions + 1;
+		const kept: string[] = [];
+		for (; rest[stop]?.startsWith("- "); stop++) {
+			const match = /^- \S+ via ([\w.-]+) \(/.exec(rest[stop]);
+			if (!match || !isDisabled(match[1])) kept.push(rest[stop]);
+		}
+		const heading = kept.length ? suggestions + 1 : suggestions;
+		rest.splice(heading, stop - heading, ...kept);
+	}
+	return [...lines.slice(0, start), ...(executable.length ? executable : ["- (none)"]),
+		"", `Disabled in mode ${name} (not executable):`, ...disabled, ...rest].join("\n");
 }

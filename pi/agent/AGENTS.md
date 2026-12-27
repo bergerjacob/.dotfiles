@@ -6,14 +6,7 @@ The parent agent is the default executor. Delegate only when a child can indepen
 
 Do not delegate after already working out the exact edits or solution. If explaining the task would be comparable to completing it directly, complete it directly.
 
-Choose the lowest suitable subagent tier:
-
-- `fast`: well-bounded exploration, research, mechanical edits, repetitive implementation, and validation.
-- `standard`: substantial analysis, design or visual judgment, coherent multi-file work, and moderately ambiguous tasks.
-- `oracle`: narrow independent second opinions on consequential, high-risk, or genuinely difficult decisions. Prefer concise questions and do not use it for routine work.
-- `vision`: image and screenshot inspection through a vision-capable model; exists only when the active mode configures one.
-
-Images are read with `read`, which attaches the image to your context when your model accepts images — inspect those yourself. Only when your model cannot see images (the mode note says so) hand exact image paths plus a specific question to `vision` — single images, or batches with per-image and comparison instructions — instead of reading them yourself.
+Choose the lowest suitable executable tier. The active mode supplies tier guidance; check `subagent` discovery before launching. Inspect images directly with `read` when your model accepts images. Otherwise, use an available image-capable agent only when needed, with exact paths and a specific question.
 
 Avoid parallel writers to the same files. Use subagents to isolate useful work and context, not merely to add another layer of prompting.
 

@@ -14,10 +14,22 @@ package files are patched.
   standard and oracle (high/high/max), DeepSeek V4.1 Flash only for fast;
   `/mode opencode-gpt-combo` runs GLM-5.3 primary+standard and DS Flash fast
   on Go, with GPT-6.2 Sol oracle and GPT-6 Luna vision on Codex.
-- Workflow launch objects are routed at runtime, including computed agents,
-  helpers, aliases and spreads. Explicit child or top-level models win. Disabled
-  agents are labelled non-executable in discovery and rejected on launch; unknown
-  project agents keep their own configuration.
+- `/mode astra` runs GPT-6.3 Astra at `max` for the main task and GPT-6 Luna
+  at `low` for bounded chores. Standard, oracle, and vision sidecars are off;
+  Astra handles images itself. This uses Pi's existing Codex login, not an API
+  key or Codex's separate Persistent mode. The `openai-codex` entry in
+  `agent/models.json` fills a catalog gap; remove it once upstream ships the model.
+- Edit `MODES` in `agent/extensions/modes.ts` for shared presets, or use
+  `/mode custom` (`x` toggles a row off) and `~/.pi/agent/modes-custom.json`
+  for local picks. In an `agents` map, `"fast": {"model":"provider/id","thinking":"low"}`
+  pins a tier, `"oracle": null` disables it, and an omitted agent keeps its
+  existing configuration. Use canonical names from agent definitions for
+  extra roles; the editor keeps extra entries already in the custom file.
+- The parent prompt describes enabled tiers and only recommends the vision
+  sidecar for a text-only parent. Disabled tiers are labelled non-executable
+  in discovery and blocked on new direct or `workflowScript` launches, including
+  the managed tier aliases. An explicit child or top-level model overrides a
+  pin, not a disabled tier. Other project agents keep their own configuration.
 - `runs.all` rejects when **every** child failed, preventing misleading successful
   workflows and dependent work. Mixed results still need `result.ok` checks.
   An intentional all-failure recovery can explicitly catch the rejection.

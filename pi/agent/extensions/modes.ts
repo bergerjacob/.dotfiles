@@ -34,8 +34,8 @@
 //     Saved to ~/.pi/agent/modes-custom.json (machine-local, unmanaged) and
 //     re-read fresh on every use, so it can also be edited by hand:
 //       { "primary": { "model": "provider/id", "thinking": "high" },
-//         "agents": { "fast": {...}, "standard": {...}, "oracle": {...},
-//                    "vision": {...} | null } }
+//         "agents": { "fast": { "model": "provider/id", "thinking": "low" },
+//                     "standard": null, "oracle": null, "vision": null } }
 //
 // How it works:
 // - Primary: pi.setModel() + pi.setThinkingLevel() — instant, this session.
@@ -46,14 +46,12 @@
 //   pi-subagents' child schema accepts only `model` (a bare `thinking` field is
 //   ignored, which would let the agent frontmatter level win).
 // - Agent slots set to none (x in the editor, null in the mapping) are disabled
-//   for that mode: launches are blocked with a clear reason and the slot is
-//   omitted from the parent's mode note. Keys absent from a hand-edited mapping
-//   stay merely unpinned (agent frontmatter defaults apply), so agents the mode
-//   does not know about (e.g. package agents) are never blocked.
+//   for that mode: new launches are blocked and the slot is omitted from the
+//   parent's mode note. Missing keys are unpinned (agent defaults still apply).
+//   Name any configured agent in this map to pin or disable it for the mode.
 // - The image line in the parent's mode note follows the model that is actually
-//   running (ctx.model.input), not the shape of the mode: a model that accepts
-//   images is told to inspect them itself with `read`, and only a model that
-//   cannot see images is pointed at the `vision` slot (when one is enabled).
+//   running (ctx.model.input): a model that accepts images reads them itself;
+//   only a text-only parent is pointed at a non-disabled vision slot.
 //   Modes therefore never teach a vision-capable primary to delegate images.
 // - A mode is always active. The active mode is persisted to
 //   ~/.pi/agent/modes-state.json (machine-local, unmanaged) and restored at
@@ -78,7 +76,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readFile, writeFile } from "node:fs/promises";
-import { routeWorkflow, filterAgentList } from "./mode-routing/workflow.ts";
+import { canonicalAgentName, filterAgentList, routeWorkflow } from "./mode-routing/workflow.ts";
 
 interface Pick {
   model: string;
@@ -122,6 +120,18 @@ const MODES: Record<string, Mode> = {
       standard: { model: "openai-codex/gpt-6.2-sol", thinking: "medium" },
       oracle: { model: "openai-codex/gpt-6.2-astra", thinking: "high" },
       vision: null, // GPT-6.2 sees images natively; no vision sidecar wanted
+    },
+  },
+  // Astra owns hard tasks end to end and handles images natively. Keep only
+  // Luna for bounded chores instead of adding another heavy round of work.
+  astra: {
+    description: "GPT-6.3 Astra max via Codex — only Luna fast for delegation",
+    primary: { model: "openai-codex/gpt-6.3-astra", thinking: "max" },
+    agents: {
+      fast: { model: "openai-codex/gpt-6-luna", thinking: "low" },
+      standard: null,
+      oracle: null,
+      vision: null,
     },
   },
   // Everything on OpenRouter's DeepSeek V4.1 Flash; thinking level is the
@@ -205,13 +215,13 @@ const MODES: Record<string, Mode> = {
 
 const CUSTOM_MODE_NAME = "custom";
 
-const AGENT_SLOTS: Array<{ key: string; label: string }> = [
-  { key: "main", label: "main (primary)" },
-  { key: "fast", label: "fast" },
-  { key: "standard", label: "standard" },
-  { key: "oracle", label: "oracle" },
-  { key: "vision", label: "vision" },
-];
+const AGENT_GUIDANCE: Record<string, string> = {
+  fast: "Well-bounded exploration, research, mechanical edits, and validation.",
+  standard: "Substantial analysis, design judgment, coherent multi-file work, and moderately ambiguous tasks.",
+  oracle: "Narrow, independent second opinions on consequential or genuinely difficult decisions; not routine work.",
+  vision: "Image and screenshot inspection for a text-only parent. Give exact paths and a specific question; batch with per-image or comparison instructions when useful.",
+};
+const AGENT_SLOTS = ["main", ...Object.keys(AGENT_GUIDANCE)];
 
 const THINKING_CHOICES = ["default", "off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
@@ -271,10 +281,9 @@ async function getMode(name: string): Promise<Mode | undefined> {
 }
 
 function pickFor(mode: Mode, agentName: string | undefined): Pick | null | undefined {
-  const raw = (agentName ?? "main").toLowerCase();
-  const canonical = AGENT_ALIASES[raw] ?? raw;
+  const canonical = canonicalAgentName(agentName ?? "main", AGENT_ALIASES);
   if (canonical === "main") return mode.primary;
-  return mode.agents[canonical];
+  return Object.hasOwn(mode.agents, canonical) ? mode.agents[canonical] : undefined;
 }
 
 function formatPick(pick: Pick): string {
@@ -290,7 +299,31 @@ function modeSummary(name: string, mode: Mode): string {
     .filter((entry): entry is [string, Pick] => entry[1] !== null)
     .map(([agent, pick]) => `${agent}→${formatPick(pick)}`)
     .join("  ");
-  return `mode: ${name} · primary ${formatPick(mode.primary)} · ${agents}`;
+  return `mode: ${name} · primary ${formatPick(mode.primary)}${agents ? ` · ${agents}` : ""}`;
+}
+
+function modePrompt(name: string, mode: Mode, seesImages: boolean, hasSubagent: boolean): string {
+  const lines = [`Active model mode: ${name} (primary ${formatPick(mode.primary)}).`];
+  if (hasSubagent) {
+    const tiers: string[] = [];
+    for (const agent of new Set([...Object.keys(AGENT_GUIDANCE), ...Object.keys(mode.agents)])) {
+      if (agent === "main" || (agent === "vision" && seesImages)) continue;
+      const pick = pickFor(mode, agent);
+      if (pick === null) continue;
+      const guidance = Object.hasOwn(AGENT_GUIDANCE, agent) ? ` — ${AGENT_GUIDANCE[agent]}` : "";
+      tiers.push(`- \`${agent}\` (${pick ? formatPick(pick) : "agent default"})${guidance}`);
+    }
+    if (tiers.length) {
+      lines.push("Managed tiers for this mode (pinned models apply automatically, including in workflowScript; pass an explicit model only to override):", ...tiers);
+    } else {
+      lines.push("No managed tiers are recommended for this primary.");
+    }
+    lines.push('Do the work directly unless delegation adds value. If delegating, use `subagent` with `action: "list"` to confirm which agents are executable, including project agents, and choose the lowest suitable tier.');
+  }
+  lines.push(seesImages
+    ? "You can see images yourself: use `read` on image paths instead of delegating image inspection."
+    : "This model cannot see images directly; reading image files does not provide visual content to you.");
+  return lines.join("\n");
 }
 
 async function updateStatus(ctx: ExtensionContext): Promise<void> {
@@ -747,7 +780,7 @@ export class CustomModeEditor extends Container {
 
   private renderTable(): void {
     const theme = this.deps.theme;
-    const agentPad = Math.max(...AGENT_SLOTS.map((slot) => slot.key.length));
+    const agentPad = Math.max(...this.deps.rows.map((row) => row.key.length));
     const placeholder = "— pick a model —";
     const modelPad = Math.max(
       24,
@@ -812,14 +845,16 @@ async function openCustomModeEditor(
     ctx.ui.notify("model picker unavailable — using simple list", "warning");
   }
 
-  const rows: EditorRow[] = AGENT_SLOTS.map((slot) => {
-    const pick = slot.key === "main" ? previous?.primary : previous?.agents[slot.key];
+  // Keep additional entries from hand-edited custom mappings in the editor.
+  const slots = [...new Set([...AGENT_SLOTS, ...Object.keys(previous?.agents ?? {})])];
+  const rows: EditorRow[] = slots.map((key) => {
+    const pick = key === "main" ? previous?.primary : previous?.agents[key];
     // An absent or null agent slot loads as disabled; main always needs a model.
     return {
-      key: slot.key,
+      key,
       model: pick?.model ?? "",
       thinking: pick?.thinking,
-      ...(slot.key !== "main" && pick == null ? { none: true } : {}),
+      ...(key !== "main" && pick == null ? { none: true } : {}),
     };
   });
 
@@ -904,9 +939,9 @@ export default function (pi: ExtensionAPI) {
     const check = (item: unknown): void => {
       if (blocked !== undefined || !item || typeof item !== "object") return;
       const record = item as Record<string, unknown>;
-      if (typeof record.agent !== "string") return;
-      const canonical = AGENT_ALIASES[record.agent.toLowerCase()] ?? record.agent.toLowerCase();
-      if (canonical !== "main" && mode.agents[canonical] === null) blocked = canonical;
+      if (typeof record.agent === "string" && pickFor(mode, record.agent) === null) {
+        blocked = canonicalAgentName(record.agent, AGENT_ALIASES);
+      }
     };
     check(input);
     if (Array.isArray(input.tasks)) input.tasks.forEach(check);
@@ -951,32 +986,22 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("before_agent_start", async (event, ctx) => {
-    const mode = activeMode ? await getMode(activeMode) : undefined;
-    if (!mode || process.env.PI_SUBAGENT_CHILD === "1") return;
-    const agents = Object.entries(mode.agents)
-      .filter((entry): entry is [string, Pick] => entry[1] !== null)
-      .map(([agent, pick]) => `${agent}=${formatPick(pick)}`)
-      .join(", ");
-    // Image rules follow the running model, not the mode: pi attaches images to
-    // `read` results only when the model accepts them, so a model that does is
-    // told to look itself and never pushed toward the vision slot. A model that
-    // cannot see images already gets pi's own "image omitted" note on read.
-    const seesImages = ctx.model?.input?.includes("image") === true;
-    const visionNote = seesImages
-      ? " You can see images yourself: `read` on an image path attaches it to your context, so inspect screenshots directly instead of delegating image work."
-      : mode.agents.vision
-        ? " A vision agent is enabled: you cannot see images, and reading image files returns no visual content to you. Pass exact image paths plus a specific question to the vision agent instead — single images or batches."
-        : "";
-    return {
-      systemPrompt: `${event.systemPrompt}\n\nActive model mode: ${activeMode} (primary ${formatPick(
-        mode.primary,
-      )}). Subagent launches, including dynamic workflowScript children, get these models injected automatically (${agents}); pass an explicit model only to override a tier.${visionNote}`,
-    };
+    const name = activeMode;
+    if (!name || process.env.PI_SUBAGENT_CHILD === "1") return;
+    const mode = await getMode(name);
+    if (!mode) return;
+    const options = event.systemPromptOptions;
+    const note = modePrompt(name, mode, ctx.model?.input?.includes("image") === true,
+      options.selectedTools.includes("subagent"));
+    if (options.forceSystemPrompt !== undefined) {
+      return { systemPrompt: `${options.forceSystemPrompt}\n\n${note}` };
+    }
+    options.sections.model_mode = note;
   });
 
   pi.registerCommand("mode", {
     description:
-      "Model preset for primary + subagents: /mode <openai|openrouter|opencode|claude|claude-xl|opencode-gpt-combo|custom>, /mode off (reset to default), or /mode for a picker (custom opens the table editor)",
+      `Model preset for primary + subagents: /mode <${Object.keys(MODES).join("|")}|custom>, /mode off (reset to default), or /mode for a picker (custom opens the table editor)`,
     getArgumentCompletions: (prefix: string): AutocompleteItem[] | null => {
       const items: AutocompleteItem[] = [
         ...Object.entries(MODES).map(([name, mode]) => ({
