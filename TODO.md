@@ -534,3 +534,28 @@ These results supersede the pending image/local-key checks immediately above:
 - 2026-11-20: `dotfiles-browser qa-lean-chain open about:blank` failed because `agent-browser` is not on PATH. Used the project’s existing Playwright installation and matching cached Chromium to render/verify the Lean slide instead. Suggested fix: restore the agent-browser executable used by the wrapper.
 
 - The existing Playwright recorder also needs `PLAYWRIGHT_BROWSERS_PATH="$PWD/browsers"` from `pw-tools`: its default cache lacks `ffmpeg-1013`, while the project already provides that revision as a system-ffmpeg link. No browser download or machine changes were needed.
+
+## managed terminal quirks (observed 2026-12-11)
+- 2026-12-11: `functions.tmux run` refused to start validation because Pi’s window contained unrelated or legacy panes. Left them untouched and ran the short checks directly. Suggested fix: surface whether Pi has an owned worker slot before launch.
+
+## pyenv quirks (observed 2026-12-11)
+- 2026-12-11: The project’s `python` shim found installed versions but no selected interpreter; used Node for the one-off text edit. Suggested fix: document which installed interpreter to select for ad hoc scripts.
+
+## Browser relay quirks (observed 2026-12-21)
+
+- The paired browse relay reported `paired-offline`; opening a tab through the relay failed. At the user’s request, an owned visible terminal browser worked via `dotfiles-browser rental-vegas-visible --headed open about:blank`. To restore relay control, open the already paired Chrome profile and confirm the extension reconnects. The Costco site denial was a separate site response, not a relay timeout.
+
+## Pi Codex CLI quirks (observed 2026-12-22)
+
+- Pi 1.3.0 rejected the previously documented `--transport sse` flag in an isolated print-mode probe; the default transport worked. Update the isolated-probe guidance for this Pi version.
+- Standalone Codex CLI 0.146.0 returned `model_not_in_accessible_catalog` for GPT-6.3 Astra, while Pi's native Codex OAuth path accepted the same model. Use the Pi path for this preset; check the standalone CLI's version and account catalog separately.
+- The Pi suite's managed sandbox allowlist assertion failed on `chatgpt.com` in the unchanged `pi/agent/sandbox.json`. Focused mode tests and a live Pi probe passed. Reconcile the sandbox test and policy separately rather than widening the allowlist as part of adding a model.
+
+## Browser QA quirks (observed 2026-12-22)
+
+- Linework preview: `dotfiles-browser` opened the local preview successfully, but a separate sandbox shell call saw a fresh about:blank. Bounded single-call journeys with explicit close worked. Suggest documenting per-call sandbox session lifetime or providing a persistent QA runner.
+- 2026-12-22: `dotfiles-browser` reported click success for off-screen controls at a phone viewport, but events landed on the HTML root. Explicitly scrolling into view and asserting the resulting playback state worked. Suggest checking visibility or scrolling before coordinate clicks.
+
+## Sway validation quirks (observed 2026-12-27)
+
+- 2026-12-27: Headless `sway --validate` could not open a Wayland socket in the sandbox. Both profiles passed with `XDG_RUNTIME_DIR` set to a private temporary directory. Document this fallback for sandboxed validation.
